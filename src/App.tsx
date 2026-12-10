@@ -356,11 +356,18 @@ export default function App() {
     localStorage.setItem('smart_notepad_view', viewMode);
   }, [viewMode]);
 
+  const filterCategoryOptions = useMemo(() => {
+    const fromNotes = notes
+      .map((n) => n.category?.trim())
+      .filter((c): c is string => Boolean(c) && c.toLowerCase() !== 'uncategorized');
+    return Array.from(new Set([...categories, ...fromNotes]));
+  }, [categories, notes]);
+
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {};
-    categories.forEach((c) => { counts[c] = notes.filter((n) => n.category === c).length; });
+    filterCategoryOptions.forEach((c) => { counts[c] = notes.filter((n) => n.category === c).length; });
     return counts;
-  }, [categories, notes]);
+  }, [filterCategoryOptions, notes]);
 
   const uncategorizedCount = useMemo(() => notes.filter(n => !n.category || n.category.trim() === '' || n.category.toLowerCase() === 'uncategorized').length, [notes]);
 
@@ -440,20 +447,40 @@ export default function App() {
   const handleSaveNote = (noteData: any) => {
     const now = new Date().toISOString();
     const isNewNote = !noteData.id;
-    let updatedNotes: Note[] = [];
     if (noteData.id) {
-      updatedNotes = notes.map((n) => n.id === noteData.id ? { ...n, ...noteData, updatedAt: now } : n);
+      setNotes((prev) =>
+        prev.map((n) => (n.id === noteData.id ? { ...n, ...noteData, updatedAt: now } : n))
+      );
     } else {
+      const targetCategory =
+        noteData.category && noteData.category !== 'General'
+          ? noteData.category
+          : activeCategory !== 'all' && activeCategory !== 'uncategorized'
+          ? activeCategory
+          : 'General';
       const newNote: Note = {
         id: `note_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
         ...noteData,
+        category: targetCategory,
         createdAt: now,
         updatedAt: now,
-        isPinned: false
+        isPinned: false,
       };
-      updatedNotes = [newNote, ...notes];
+      setNotes((prev) => [newNote, ...prev]);
+      setIsTrashView(false);
+      if (activeCategory === 'uncategorized') {
+        setActiveCategory('all');
+      }
+      if (searchQuery) setSearchQuery('');
+      if (activeColorFilter && activeColorFilter !== newNote.color) {
+        setActiveColorFilter(null);
+      }
+      if (dateFilter === 'custom') {
+        setDateFilter('all');
+        setCustomDateFrom('');
+        setCustomDateTo('');
+      }
     }
-    setNotes(updatedNotes);
     showToast(isNewNote ? 'New note created' : 'Note updated');
   };
 
@@ -781,7 +808,7 @@ export default function App() {
                           <span>Uncategorized</span>
                           <span className="font-mono text-[10px] text-[var(--text-muted)]">{uncategorizedCount}</span>
                         </button>
-                        {categories.map((cat) => (
+                        {filterCategoryOptions.map((cat) => (
                           <button
                             key={cat}
                             type="button"
