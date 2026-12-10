@@ -231,6 +231,13 @@ export default function App() {
         return;
       }
 
+      if (selectedNoteIds.length > 0) {
+        setSelectedNoteIds([]);
+        window.history.pushState({ noBackExits: true }, '');
+        setBackPressCount(0);
+        return;
+      }
+
       if (isTrashView) {
         setIsTrashView(false);
         window.history.pushState({ noBackExits: true }, '');
@@ -258,7 +265,7 @@ export default function App() {
   }, [
     isNoteModalOpen, viewingNote, isCategoryModalOpen,
     isThemeModalOpen, isStatsModalOpen, deleteModal.isOpen, isBatchCategoryModalOpen, 
-    isTrashView, updateModal.isOpen
+    isTrashView, updateModal.isOpen, selectedNoteIds.length
   ]);
 
   // Reset back press count after 3 seconds
@@ -337,23 +344,33 @@ export default function App() {
   }, [colorTheme]);
 
   useEffect(() => {
-    localStorage.setItem('smart_notepad_notes_v4', JSON.stringify(notes));
+    try {
+      localStorage.setItem('smart_notepad_notes_v4', JSON.stringify(notes));
+    } catch { /* ignore */ }
   }, [notes]);
 
   useEffect(() => {
-    localStorage.setItem('smart_notepad_trash', JSON.stringify(trashNotes));
+    try {
+      localStorage.setItem('smart_notepad_trash', JSON.stringify(trashNotes));
+    } catch { /* ignore */ }
   }, [trashNotes]);
 
   useEffect(() => {
-    localStorage.setItem('smart_notepad_categories', JSON.stringify(categories));
+    try {
+      localStorage.setItem('smart_notepad_categories', JSON.stringify(categories));
+    } catch { /* ignore */ }
   }, [categories]);
 
   useEffect(() => {
-    localStorage.setItem('smart_notepad_sort', sortMode);
+    try {
+      localStorage.setItem('smart_notepad_sort', sortMode);
+    } catch { /* ignore */ }
   }, [sortMode]);
 
   useEffect(() => {
-    localStorage.setItem('smart_notepad_view', viewMode);
+    try {
+      localStorage.setItem('smart_notepad_view', viewMode);
+    } catch { /* ignore */ }
   }, [viewMode]);
 
   const filterCategoryOptions = useMemo(() => {
@@ -504,9 +521,9 @@ export default function App() {
       isPermanent: false,
       onConfirm: () => {
         addDeletedNoteIds([note.id]);
-        const nextNotes = notes.filter(n => n.id !== note.id);
-        setNotes(nextNotes);
-        setTrashNotes(prev => [{ ...note, deletedAt: new Date().toISOString() }, ...prev]);
+        setNotes((prev) => prev.filter((n) => n.id !== note.id));
+        setTrashNotes((prev) => [{ ...note, deletedAt: new Date().toISOString() }, ...prev.filter((n) => n.id !== note.id)]);
+        setViewingNote((prev) => (prev && prev.id === note.id ? null : prev));
         showToast('Moved to Trash');
       }
     });
@@ -517,9 +534,21 @@ export default function App() {
     if (!note) return;
     removeDeletedNoteIds([id]);
     setTrashNotes(prev => prev.filter(n => n.id !== id));
-    const next = [{ ...note, deletedAt: undefined }, ...notes];
-    setNotes(next);
+    setNotes(prev => [{ ...note, deletedAt: undefined }, ...prev.filter(n => n.id !== id)]);
     showToast('Note restored');
+  };
+
+  const handleRestoreAll = () => {
+    if (trashNotes.length === 0) return;
+    const restored = trashNotes.map(n => ({ ...n, deletedAt: undefined }));
+    const restoredIds = restored.map(n => n.id);
+    removeDeletedNoteIds(restoredIds);
+    setTrashNotes([]);
+    setNotes(prev => {
+      const existingIds = new Set(restoredIds);
+      return [...restored, ...prev.filter(n => !existingIds.has(n.id))];
+    });
+    showToast(`Restored ${restored.length} notes`);
   };
 
   const handleAddCategory = (name: string) => {
@@ -654,9 +683,7 @@ export default function App() {
             <TrashView
               trashNotes={trashNotes}
               onRestoreNote={handleRestoreNote}
-              onRestoreAll={() => {
-                trashNotes.forEach(n => handleRestoreNote(n.id));
-              }}
+              onRestoreAll={handleRestoreAll}
               onRequestPermanentDelete={handlePermanentDelete}
               onRequestEmptyTrash={handleEmptyTrash}
               onBackToNotes={() => setIsTrashView(false)}

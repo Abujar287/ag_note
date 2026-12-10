@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { Edit3, Trash2, Copy, Check } from 'lucide-react';
 import { Note, NOTE_COLORS, ViewMode } from '../types/note';
-import { formatDate, getFirstLine } from '../utils/banglaUtils';
+import { formatDate, getFirstLine, copyTextToClipboard } from '../utils/banglaUtils';
 
 interface NoteCardProps {
   note: Note;
@@ -73,19 +73,17 @@ export const NoteCard: React.FC<NoteCardProps> = ({
     onView(note);
   };
 
-  const handleCopy = (e: React.MouseEvent) => {
+  const handleCopy = async (e: React.MouseEvent) => {
     e.stopPropagation();
     const fullText = note.title && note.title.trim() ? `${note.title}\n\n${note.content}` : note.content;
-    navigator.clipboard
-      .writeText(fullText)
-      .then(() => {
-        setCopied(true);
-        onShowToast('Note copied to clipboard');
-        setTimeout(() => setCopied(false), 2000);
-      })
-      .catch(() => {
-        onShowToast('Could not copy note');
-      });
+    const ok = await copyTextToClipboard(fullText);
+    if (ok) {
+      setCopied(true);
+      onShowToast('Note copied to clipboard');
+      setTimeout(() => setCopied(false), 2000);
+    } else {
+      onShowToast('Could not copy note');
+    }
   };
 
   const handleEdit = (e: React.MouseEvent) => {

@@ -11,7 +11,7 @@ import {
   Palette,
 } from 'lucide-react';
 import { Note, NoteColor, NOTE_COLORS } from '../types/note';
-import { formatDate } from '../utils/banglaUtils';
+import { formatDate, copyTextToClipboard } from '../utils/banglaUtils';
 
 interface ViewNoteModalProps {
   note: Note | null;
@@ -99,18 +99,16 @@ export const ViewNoteModal: React.FC<ViewNoteModalProps> = ({
     ])
   );
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     const fullText = note.title && note.title.trim() ? `${note.title}\n\n${note.content}` : note.content;
-    navigator.clipboard
-      .writeText(fullText)
-      .then(() => {
-        setCopied(true);
-        onShowToast('Note copied to clipboard');
-        setTimeout(() => setCopied(false), 2000);
-      })
-      .catch(() => {
-        onShowToast('Could not copy note');
-      });
+    const ok = await copyTextToClipboard(fullText);
+    if (ok) {
+      setCopied(true);
+      onShowToast('Note copied to clipboard');
+      setTimeout(() => setCopied(false), 2000);
+    } else {
+      onShowToast('Could not copy note');
+    }
   };
 
   const handleOpenEditor = () => {
