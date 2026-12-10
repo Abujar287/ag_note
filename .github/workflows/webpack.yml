@@ -127,10 +127,31 @@ jobs:
 
       - name: Publish GitHub Release APK
         if: github.event_name != 'pull_request'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v{0}', env.APP_VER) }}
-          name: Notedpad v${{ env.APP_VER }}
-          files: release-output/*.apk
-          fail_on_unmatched_files: true
-          generate_release_notes: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="v${APP_VER}"
+          fi
+          APK_FILE="release-output/Notedpad-v${APP_VER}.apk"
+          if [ ! -f "$APK_FILE" ]; then
+            echo "APK file missing: $APK_FILE"
+            exit 1
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists — uploading updated APK..."
+            gh release upload "$TAG" "$APK_FILE" --clobber
+          else
+            echo "Creating GitHub Release $TAG targeting ${GITHUB_SHA}..."
+            gh release create "$TAG" "$APK_FILE" \
+              --target "${GITHUB_SHA}" \
+              --title "Notedpad v${APP_VER}" \
+              --generate-notes || \
+            gh release create "$TAG" "$APK_FILE" \
+              --target "${GITHUB_SHA}" \
+              --title "Notedpad v${APP_VER}" \
+              --notes "Automated APK build for Notedpad v${APP_VER}."
+          fi
