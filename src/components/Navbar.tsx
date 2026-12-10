@@ -10,6 +10,7 @@ import {
   BarChart3,
   Palette,
   ChevronRight,
+  RefreshCw,
 } from 'lucide-react';
 import { ViewMode } from '../types/note';
 
@@ -34,6 +35,7 @@ interface NavbarProps {
   onOpenCategoryModal: () => void;
   onOpenStats: () => void;
   onCheckUpdate: () => void;
+  onSyncSheet?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -48,6 +50,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenCategoryModal,
   onOpenStats,
   onCheckUpdate,
+  onSyncSheet,
 }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -134,6 +137,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <FolderCog className="w-4 h-4 text-[var(--accent-gold)] shrink-0" />
                     <span>Manage Categories</span>
                   </button>
+
+                  {onSyncSheet && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMenuOpen(false);
+                        onSyncSheet();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+                    >
+                      <RefreshCw className="w-4 h-4 text-[#10B981] shrink-0" />
+                      <span>Sync Google Sheet</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"

@@ -26,6 +26,13 @@ import { StatsModal } from './components/StatsModal';
 import { UpdateModal } from './components/UpdateModal';
 import { ThemeModal } from './components/ThemeModal';
 import { checkForGitHubUpdate, getInstalledAppVersion } from './utils/updateManager';
+import {
+  buildSheetNoteId,
+  fetchNotesFromSheet,
+  getEpochSeconds,
+  pushNoteActionToSheet,
+  toSheetIsoDate,
+} from './services/sheetSync';
 
 const COLOR_SWATCHES: { id: NoteColor; hex: string }[] = [
   { id: 'blue', hex: '#3B82F6' },
@@ -66,6 +73,39 @@ const removeDeletedNoteIds = (ids: string[]) => {
     const current = getDeletedNoteIds();
     ids.forEach((id) => current.delete(id));
     localStorage.setItem('smart_notepad_deleted_ids', JSON.stringify(Array.from(current)));
+  } catch {
+    // ignore
+  }
+};
+
+const getPendingSyncIds = (): Set<string> => {
+  try {
+    const saved = localStorage.getItem('smart_notepad_pending_sync_ids');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) return new Set(parsed);
+    }
+  } catch {
+    // ignore
+  }
+  return new Set();
+};
+
+const addPendingSyncIds = (ids: string[]) => {
+  try {
+    const current = getPendingSyncIds();
+    ids.forEach((id) => current.add(id));
+    localStorage.setItem('smart_notepad_pending_sync_ids', JSON.stringify(Array.from(current)));
+  } catch {
+    // ignore
+  }
+};
+
+const removePendingSyncIds = (ids: string[]) => {
+  try {
+    const current = getPendingSyncIds();
+    ids.forEach((id) => current.delete(id));
+    localStorage.setItem('smart_notepad_pending_sync_ids', JSON.stringify(Array.from(current)));
   } catch {
     // ignore
   }
@@ -373,6 +413,140 @@ export default function App() {
     } catch { /* ignore */ }
   }, [viewMode]);
 
+  const isSyncingRef = useRef(false);
+  const notesRef = useRef(notes);
+  notesRef.current = notes;
+  const trashNotesRef = useRef(trashNotes);
+  trashNotesRef.current = trashNotes;
+
+  const syncWithSheet = async (showFeedback = false) => {
+    if (isSyncingRef.current) return;
+    isSyncingRef.current = true;
+    try {
+      const sheetNotes = await fetchNotesFromSheet();
+      const deletedIds = getDeletedNoteIds();
+      const trashIds = new Set(trashNotesRef.current.map((t) => t.id));
+      const pendingIds = getPendingSyncIds();
+      const currentLocal = notesRef.current;
+
+      const localById = new Map<string, Note>();
+      const localBySecTitle = new Map<string, Note>();
+      currentLocal.forEach((n) => {
+        localById.set(n.id, n);
+        const sec = getEpochSeconds(n.rawDate || n.createdAt);
+        if (sec > 0) {
+          localBySecTitle.set(`${sec}|${(n.title || '').trim()}`, n);
+        }
+      });
+
+      const matchedLocalIds = new Set<string>();
+      const syncedList: Note[] = [];
+
+      sheetNotes.forEach((sNote) => {
+        const sec = getEpochSeconds(sNote.rawDate || sNote.createdAt);
+        const key = `${sec}|${(sNote.title || '').trim()}`;
+        const localMatch = localById.get(sNote.id) || (sec > 0 ? localBySecTitle.get(key) : undefined);
+
+        if (deletedIds.has(sNote.id) || trashIds.has(sNote.id)) {
+          return;
+        }
+        if (localMatch && (deletedIds.has(localMatch.id) || trashIds.has(localMatch.id))) {
+          return;
+        }
+
+        if (localMatch) {
+          matchedLocalIds.add(localMatch.id);
+          matchedLocalIds.add(sNote.id);
+          const localUpdated = parseNoteTimestamp(localMatch);
+          const sheetUpdated = parseNoteTimestamp(sNote);
+          const useLocalContent = localUpdated > sheetUpdated && pendingIds.has(localMatch.id);
+
+          syncedList.push({
+            ...sNote,
+            id: localMatch.id,
+            color: localMatch.color || sNote.color,
+            isPinned: localMatch.isPinned,
+            isLocked: localMatch.isLocked,
+            password: localMatch.password,
+            title: useLocalContent ? localMatch.title : sNote.title,
+            content: useLocalContent ? localMatch.content : sNote.content,
+            category: useLocalContent ? localMatch.category : sNote.category,
+            updatedAt: useLocalContent ? localMatch.updatedAt : sNote.updatedAt,
+          });
+        } else {
+          syncedList.push(sNote);
+        }
+      });
+
+      // Keep local notes that are still pending upload to Sheet
+      const confirmedIds: string[] = [];
+      matchedLocalIds.forEach((id) => {
+        if (pendingIds.has(id)) confirmedIds.push(id);
+      });
+      if (confirmedIds.length > 0) {
+        removePendingSyncIds(confirmedIds);
+      }
+
+      currentLocal.forEach((localNote) => {
+        if (!matchedLocalIds.has(localNote.id) && pendingIds.has(localNote.id)) {
+          syncedList.push(localNote);
+        }
+      });
+
+      const merged = deduplicateNotes(syncedList);
+      setNotes(merged);
+
+      // Merge any new categories from the synced Sheet notes
+      const discoveredCats = merged
+        .map((n) => n.category?.trim())
+        .filter(
+          (c): c is string =>
+            Boolean(c) &&
+            c.toLowerCase() !== 'uncategorized' &&
+            c.toLowerCase() !== 'general'
+        );
+      if (discoveredCats.length > 0) {
+        setCategories((prev) => Array.from(new Set([...prev, ...discoveredCats])));
+      }
+
+      if (showFeedback) {
+        showToast(`Synced ${merged.length} notes from Google Sheet`, 'success');
+      }
+    } catch (err) {
+      console.warn('[SheetSync] Auto-sync failed:', err);
+      if (showFeedback) {
+        showToast('Could not reach Google Sheet right now', 'error');
+      }
+    } finally {
+      isSyncingRef.current = false;
+    }
+  };
+
+  // Auto-sync from Google Sheet on mount, focus, reconnect, and every 60 seconds
+  useEffect(() => {
+    void syncWithSheet(false);
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void syncWithSheet(false);
+      }
+    };
+    const onOnline = () => {
+      void syncWithSheet(false);
+    };
+    const interval = setInterval(() => {
+      void syncWithSheet(false);
+    }, 60 * 1000);
+
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('online', onOnline);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('online', onOnline);
+    };
+  }, []);
+
   const filterCategoryOptions = useMemo(() => {
     const fromNotes = notes
       .map((n) => n.category?.trim())
@@ -462,12 +636,22 @@ export default function App() {
   }, [notes, activeCategory, searchQuery, sortMode, activeColorFilter, dateFilter, customDateFrom, customDateTo]);
 
   const handleSaveNote = (noteData: any) => {
-    const now = new Date().toISOString();
+    const nowIso = toSheetIsoDate();
     const isNewNote = !noteData.id;
     if (noteData.id) {
+      const previousNote = notes.find((n) => n.id === noteData.id) || null;
+      const updatedNote: Note | null = previousNote
+        ? { ...previousNote, ...noteData, updatedAt: nowIso }
+        : null;
       setNotes((prev) =>
-        prev.map((n) => (n.id === noteData.id ? { ...n, ...noteData, updatedAt: now } : n))
+        prev.map((n) => (n.id === noteData.id ? { ...n, ...noteData, updatedAt: nowIso } : n))
       );
+      if (updatedNote) {
+        addPendingSyncIds([updatedNote.id]);
+        void pushNoteActionToSheet('UPDATE', updatedNote, previousNote).then((ok) => {
+          if (ok) removePendingSyncIds([updatedNote.id]);
+        });
+      }
     } else {
       const targetCategory =
         noteData.category && noteData.category !== 'General'
@@ -475,15 +659,18 @@ export default function App() {
           : activeCategory !== 'all' && activeCategory !== 'uncategorized'
           ? activeCategory
           : 'General';
+      const newId = buildSheetNoteId(nowIso, noteData.title || '', 0);
       const newNote: Note = {
-        id: `note_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+        id: newId,
         ...noteData,
         category: targetCategory,
-        createdAt: now,
-        updatedAt: now,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        rawDate: nowIso,
         isPinned: false,
       };
-      setNotes((prev) => [newNote, ...prev]);
+      addPendingSyncIds([newNote.id]);
+      setNotes((prev) => [newNote, ...prev.filter((n) => n.id !== newNote.id)]);
       setIsTrashView(false);
       if (activeCategory === 'uncategorized') {
         setActiveCategory('all');
@@ -497,18 +684,31 @@ export default function App() {
         setCustomDateFrom('');
         setCustomDateTo('');
       }
+      void pushNoteActionToSheet('CREATE', newNote).then((ok) => {
+        if (!ok) {
+          showToast('Saved locally — will sync to Sheet when online', 'info');
+        }
+      });
     }
     showToast(isNewNote ? 'New note created' : 'Note updated');
   };
 
   const handleUpdateNoteMeta = (id: string, updates: { category?: string; color?: NoteColor }) => {
-    const now = new Date().toISOString();
+    const now = toSheetIsoDate();
+    const existing = notes.find((n) => n.id === id) || null;
+    const updatedNote = existing ? { ...existing, ...updates, updatedAt: now } : null;
     setNotes((prev) =>
       prev.map((n) => (n.id === id ? { ...n, ...updates, updatedAt: now } : n))
     );
     setViewingNote((prev) => (prev && prev.id === id ? { ...prev, ...updates, updatedAt: now } : prev));
     if (updates.category && !categories.includes(updates.category) && updates.category !== 'General' && updates.category !== 'Uncategorized') {
       setCategories((prev) => [...prev, updates.category!]);
+    }
+    if (updatedNote && updates.category) {
+      addPendingSyncIds([updatedNote.id]);
+      void pushNoteActionToSheet('UPDATE', updatedNote, existing).then((ok) => {
+        if (ok) removePendingSyncIds([updatedNote.id]);
+      });
     }
     if (updates.category) showToast(`Category set to "${updates.category}"`);
     else if (updates.color) showToast('Colour updated');
@@ -521,9 +721,11 @@ export default function App() {
       isPermanent: false,
       onConfirm: () => {
         addDeletedNoteIds([note.id]);
+        removePendingSyncIds([note.id]);
         setNotes((prev) => prev.filter((n) => n.id !== note.id));
         setTrashNotes((prev) => [{ ...note, deletedAt: new Date().toISOString() }, ...prev.filter((n) => n.id !== note.id)]);
         setViewingNote((prev) => (prev && prev.id === note.id ? null : prev));
+        void pushNoteActionToSheet('DELETE', note);
         showToast('Moved to Trash');
       }
     });
@@ -533,8 +735,11 @@ export default function App() {
     const note = trashNotes.find(n => n.id === id);
     if (!note) return;
     removeDeletedNoteIds([id]);
+    addPendingSyncIds([id]);
     setTrashNotes(prev => prev.filter(n => n.id !== id));
-    setNotes(prev => [{ ...note, deletedAt: undefined }, ...prev.filter(n => n.id !== id)]);
+    const restored = { ...note, deletedAt: undefined };
+    setNotes(prev => [restored, ...prev.filter(n => n.id !== id)]);
+    void pushNoteActionToSheet('CREATE', restored);
     showToast('Note restored');
   };
 
@@ -543,10 +748,14 @@ export default function App() {
     const restored = trashNotes.map(n => ({ ...n, deletedAt: undefined }));
     const restoredIds = restored.map(n => n.id);
     removeDeletedNoteIds(restoredIds);
+    addPendingSyncIds(restoredIds);
     setTrashNotes([]);
     setNotes(prev => {
       const existingIds = new Set(restoredIds);
       return [...restored, ...prev.filter(n => !existingIds.has(n.id))];
+    });
+    restored.forEach((n) => {
+      void pushNoteActionToSheet('CREATE', n);
     });
     showToast(`Restored ${restored.length} notes`);
   };
@@ -600,11 +809,15 @@ export default function App() {
         } else {
           const toTrash = notes.filter((n) => selectedNoteIds.includes(n.id));
           addDeletedNoteIds(selectedNoteIds);
+          removePendingSyncIds(selectedNoteIds);
           setNotes((prev) => prev.filter((n) => !selectedNoteIds.includes(n.id)));
           setTrashNotes((prev) => [
             ...toTrash.map((n) => ({ ...n, deletedAt: new Date().toISOString() })),
             ...prev,
           ]);
+          toTrash.forEach((n) => {
+            void pushNoteActionToSheet('DELETE', n);
+          });
           showToast(`Moved ${count} notes to Trash`);
         }
         setSelectedNoteIds([]);
@@ -615,13 +828,22 @@ export default function App() {
   const handleBatchAssignCategory = (targetCategory: string) => {
     if (selectedNoteIds.length === 0) return;
     const count = selectedNoteIds.length;
+    const nowIso = toSheetIsoDate();
+    const affected = notes.filter((n) => selectedNoteIds.includes(n.id));
     setNotes((prev) =>
       prev.map((n) =>
         selectedNoteIds.includes(n.id)
-          ? { ...n, category: targetCategory, updatedAt: new Date().toISOString() }
+          ? { ...n, category: targetCategory, updatedAt: nowIso }
           : n
       )
     );
+    affected.forEach((prevNote) => {
+      const updated = { ...prevNote, category: targetCategory, updatedAt: nowIso };
+      addPendingSyncIds([updated.id]);
+      void pushNoteActionToSheet('UPDATE', updated, prevNote).then((ok) => {
+        if (ok) removePendingSyncIds([updated.id]);
+      });
+    });
     if (!categories.includes(targetCategory) && targetCategory !== 'Uncategorized') {
       setCategories((prev) => [...prev, targetCategory]);
     }
@@ -675,6 +897,10 @@ export default function App() {
         onOpenCategoryModal={() => setIsCategoryModalOpen(true)}
         onOpenStats={() => setIsStatsModalOpen(true)}
         onCheckUpdate={() => handleCheckAppUpdate()}
+        onSyncSheet={() => {
+          showToast('Syncing with Google Sheet...', 'info');
+          void syncWithSheet(true);
+        }}
       />
 
       <div className="max-w-7xl mx-auto px-3 sm:px-4 pt-3 sm:pt-5 pb-20 flex-1 w-full flex flex-col gap-3">
