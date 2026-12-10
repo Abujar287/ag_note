@@ -9,6 +9,7 @@ import {
   Palette,
   Check,
   X,
+  RefreshCw,
 } from 'lucide-react';
 import { Note, NoteColor, SortMode, ViewMode } from './types/note';
 import { Navbar, ColorThemeId } from './components/Navbar';
@@ -167,7 +168,11 @@ export default function App() {
       const saved = localStorage.getItem('smart_notepad_categories');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
+        if (Array.isArray(parsed)) {
+          return Array.from(
+            new Set(parsed.map((c: unknown) => String(c || '').trim()).filter(Boolean))
+          );
+        }
       }
     } catch { /* ignore */ }
     return [];
@@ -414,6 +419,12 @@ export default function App() {
   }, [viewMode]);
 
   const isSyncingRef = useRef(false);
+  const [isPullSyncing, setIsPullSyncing] = useState(false);
+  const [pullDistance, setPullDistance] = useState(0);
+  const pullStartYRef = useRef<number | null>(null);
+  const isPullingRef = useRef(false);
+  const PULL_THRESHOLD = 56;
+
   const notesRef = useRef(notes);
   notesRef.current = notes;
   const trashNotesRef = useRef(trashNotes);
@@ -422,6 +433,7 @@ export default function App() {
   const syncWithSheet = async (showFeedback = false) => {
     if (isSyncingRef.current) return;
     isSyncingRef.current = true;
+    if (showFeedback) setIsPullSyncing(true);
     try {
       const sheetNotes = await fetchNotesFromSheet();
       const deletedIds = getDeletedNoteIds();
@@ -519,6 +531,7 @@ export default function App() {
       }
     } finally {
       isSyncingRef.current = false;
+      setIsPullSyncing(false);
     }
   };
 
@@ -548,10 +561,13 @@ export default function App() {
   }, []);
 
   const filterCategoryOptions = useMemo(() => {
+    const fromState = categories
+      .map((c) => c?.trim())
+      .filter((c): c is string => Boolean(c) && c.toLowerCase() !== 'uncategorized');
     const fromNotes = notes
       .map((n) => n.category?.trim())
       .filter((c): c is string => Boolean(c) && c.toLowerCase() !== 'uncategorized');
-    return Array.from(new Set([...categories, ...fromNotes]));
+    return Array.from(new Set([...fromState, ...fromNotes]));
   }, [categories, notes]);
 
   const categoryCounts = useMemo(() => {
@@ -883,8 +899,65 @@ export default function App() {
     }
   };
 
+  const hasOpenModal =
+    isNoteModalOpen ||
+    !!viewingNote ||
+    isCategoryModalOpen ||
+    isThemeModalOpen ||
+    isStatsModalOpen ||
+    deleteModal.isOpen ||
+    isBatchCategoryModalOpen ||
+    updateModal.isOpen;
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (hasOpenModal || isTrashView || isSyncingRef.current) return;
+    if (window.scrollY <= 2 && e.touches.length === 1) {
+      pullStartYRef.current = e.touches[0].clientY;
+      isPullingRef.current = false;
+    } else {
+      pullStartYRef.current = null;
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (pullStartYRef.current === null || hasOpenModal || isTrashView || isSyncingRef.current) return;
+    if (window.scrollY > 2) {
+      pullStartYRef.current = null;
+      isPullingRef.current = false;
+      setPullDistance(0);
+      return;
+    }
+    const deltaY = e.touches[0].clientY - pullStartYRef.current;
+    if (deltaY > 12) {
+      isPullingRef.current = true;
+      const damped = Math.min(88, Math.round((deltaY - 12) * 0.48));
+      setPullDistance(damped);
+    } else if (isPullingRef.current) {
+      setPullDistance(0);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (pullStartYRef.current === null) return;
+    pullStartYRef.current = null;
+    if (isPullingRef.current && pullDistance >= PULL_THRESHOLD) {
+      isPullingRef.current = false;
+      setPullDistance(0);
+      void syncWithSheet(true);
+    } else {
+      isPullingRef.current = false;
+      setPullDistance(0);
+    }
+  };
+
   return (
-    <div className="min-h-screen w-full bg-[var(--bg-main)] text-[var(--text-primary)] flex flex-col">
+    <div
+      className="min-h-screen w-full bg-[var(--bg-main)] text-[var(--text-primary)] flex flex-col"
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchEnd}
+    >
       <Navbar
         viewMode={viewMode}
         onToggleViewMode={() => setViewMode(prev => prev === 'grid' ? 'list' : 'grid')}
@@ -904,6 +977,32 @@ export default function App() {
       />
 
       <div className="max-w-7xl mx-auto px-3 sm:px-4 pt-3 sm:pt-5 pb-20 flex-1 w-full flex flex-col gap-3">
+        {(pullDistance > 0 || isPullSyncing) && !isTrashView && (
+          <div
+            className="flex items-center justify-center gap-2 overflow-hidden transition-all duration-150"
+            style={{ height: isPullSyncing ? 40 : Math.max(24, pullDistance) }}
+          >
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[var(--bg-card)] border border-[var(--border)] shadow-sm text-xs font-bold text-[var(--text-primary)]">
+              <RefreshCw
+                className={`w-3.5 h-3.5 text-[var(--accent-gold)] ${
+                  isPullSyncing ? 'animate-spin' : ''
+                }`}
+                style={
+                  !isPullSyncing
+                    ? { transform: `rotate(${Math.min(360, pullDistance * 5)}deg)` }
+                    : undefined
+                }
+              />
+              <span>
+                {isPullSyncing
+                  ? 'Syncing with Google Sheet...'
+                  : pullDistance >= PULL_THRESHOLD
+                  ? 'Release to sync'
+                  : 'Pull down to sync'}
+              </span>
+            </div>
+          </div>
+        )}
         <main className="flex-1 min-w-0">
           {isTrashView ? (
             <TrashView
@@ -1237,9 +1336,9 @@ export default function App() {
                 </div>
               ) : (
                 <div className={viewMode === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5' : 'space-y-2.5'}>
-                  {filteredNotes.slice(0, displayLimit).map(note => (
+                  {filteredNotes.slice(0, displayLimit).map((note, idx) => (
                     <NoteCard
-                      key={note.id}
+                      key={note.id || `note_${idx}`}
                       note={note}
                       viewMode={viewMode}
                       isSelected={selectedNoteIds.includes(note.id)}

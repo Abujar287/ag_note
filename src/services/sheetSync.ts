@@ -89,6 +89,7 @@ export async function fetchNotesFromSheet(): Promise<Note[]> {
   }
 
   const parsedNotes: Note[] = [];
+  const seenIds = new Map<string, number>();
 
   data.forEach((row: SheetRow, index: number) => {
     if (!row || typeof row !== 'object') return;
@@ -107,8 +108,13 @@ export async function fetchNotesFromSheet(): Promise<Note[]> {
     const parsedTime = rawDateStr ? new Date(rawDateStr).getTime() : NaN;
     const isoDate = !isNaN(parsedTime) ? new Date(parsedTime).toISOString() : new Date().toISOString();
 
+    const baseId = buildSheetNoteId(rawDateStr || isoDate, title, index);
+    const count = seenIds.get(baseId) || 0;
+    seenIds.set(baseId, count + 1);
+    const uniqueId = count === 0 ? baseId : `${baseId}_${count}`;
+
     parsedNotes.push({
-      id: buildSheetNoteId(rawDateStr || isoDate, title, index),
+      id: uniqueId,
       title,
       content,
       category,
