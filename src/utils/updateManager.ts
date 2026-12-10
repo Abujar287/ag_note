@@ -21,6 +21,8 @@ export interface UpdateInfo {
   updateAvailable: boolean;
   apkMissing?: boolean;
   releaseMissing?: boolean;
+  repoUnavailable?: boolean;
+  rateLimited?: boolean;
   currentVersion: string;
   newVersion: string;
   apkUrl: string;
@@ -64,6 +66,17 @@ export async function checkForGitHubUpdate(forceCheckNewer = false): Promise<Upd
       { cache: 'no-store', headers }
     );
 
+    if (listRes.status === 403 || listRes.status === 429) {
+      return {
+        updateAvailable: false,
+        rateLimited: true,
+        currentVersion,
+        newVersion: currentVersion,
+        apkUrl: '',
+        apkSize: 0,
+      };
+    }
+
     if (listRes.ok) {
       const parsed = await listRes.json();
       if (Array.isArray(parsed)) {
@@ -76,10 +89,33 @@ export async function checkForGitHubUpdate(forceCheckNewer = false): Promise<Upd
         `https://api.github.com/repos/${GITHUB_REPO}/releases/latest?_t=${Date.now()}`,
         { cache: 'no-store', headers }
       );
-      if (latestRes.status === 404) {
+      if (latestRes.status === 403 || latestRes.status === 429) {
         return {
           updateAvailable: false,
-          releaseMissing: true,
+          rateLimited: true,
+          currentVersion,
+          newVersion: currentVersion,
+          apkUrl: '',
+          apkSize: 0,
+        };
+      }
+      if (latestRes.status === 404 || listRes.status === 404) {
+        let repoUnavailable = false;
+        try {
+          const repoRes = await fetch(`https://api.github.com/repos/${GITHUB_REPO}`, {
+            cache: 'no-store',
+            headers,
+          });
+          if (repoRes.status === 404) {
+            repoUnavailable = true;
+          }
+        } catch {
+          // ignore
+        }
+        return {
+          updateAvailable: false,
+          releaseMissing: !repoUnavailable,
+          repoUnavailable,
           currentVersion,
           newVersion: currentVersion,
           apkUrl: '',

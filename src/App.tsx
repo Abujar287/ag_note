@@ -615,8 +615,15 @@ export default function App() {
         });
       } else if (result.apkMissing) {
         showToast(`Release v${result.newVersion} has no APK attached yet`, 'error');
+      } else if (result.repoUnavailable) {
+        showToast(
+          'GitHub repo is private or inaccessible — make it public to enable APK updates',
+          'error'
+        );
+      } else if (result.rateLimited) {
+        showToast('GitHub API rate limit reached — please try again later', 'error');
       } else if (result.releaseMissing) {
-        showToast('No GitHub Release APK published yet — push changes to GitHub to build it', 'info');
+        showToast('No GitHub Release APK published yet — push changes to main to build it', 'info');
       } else {
         showToast(`App is up to date (v${result.currentVersion})`, 'info');
       }
