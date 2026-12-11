@@ -1,14 +1,114 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, Plugin} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
+
+function githubReleaseProxyPlugin(): Plugin {
+  return {
+    name: 'github-release-proxy',
+    configureServer(server) {
+      server.middlewares.use('/api/github-release', async (req, res) => {
+        try {
+          const urlObj = new URL(req.url || '/', 'http://localhost');
+          const repo = urlObj.searchParams.get('repo') || 'Abujar287/ag_note';
+          if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
+            res.statusCode = 400;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ error: 'Invalid repo' }));
+            return;
+          }
+
+          const latestRes = await fetch(`https://github.com/${repo}/releases/latest`, {
+            redirect: 'manual',
+            headers: { 'User-Agent': 'Notedpad-Web' },
+          });
+
+          let tagName = '';
+          const loc = latestRes.headers.get('location') || '';
+          if (loc.includes('/releases/tag/')) {
+            tagName = loc.split('/releases/tag/')[1].split(/[?#]/)[0].trim();
+          } else if (latestRes.status === 404) {
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ releaseMissing: true }));
+            return;
+          }
+
+          if (!tagName) {
+            const atomRes = await fetch(`https://github.com/${repo}/releases.atom`, {
+              headers: { 'User-Agent': 'Notedpad-Web' },
+            });
+            if (atomRes.ok) {
+              const xml = await atomRes.text();
+              const m = xml.match(/\/releases\/tag\/([^"'<\s]+)/);
+              if (m) tagName = m[1].trim();
+            }
+          }
+
+          if (!tagName) {
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ releaseMissing: true }));
+            return;
+          }
+
+          const assetsRes = await fetch(
+            `https://github.com/${repo}/releases/expanded_assets/${tagName}`,
+            { headers: { 'User-Agent': 'Notedpad-Web' } }
+          );
+          let apkUrl = '';
+          let apkSize = 0;
+          if (assetsRes.ok) {
+            const html = await assetsRes.text();
+            const linkMatch = html.match(/href=["']([^"']*\.apk)["']/i);
+            if (linkMatch) {
+              const rawHref = linkMatch[1];
+              apkUrl = rawHref.startsWith('http') ? rawHref : `https://github.com${rawHref}`;
+              const tail = html.slice(linkMatch.index || 0, (linkMatch.index || 0) + 8000);
+              const sizeMatch = tail.match(/([0-9]+(?:\.[0-9]+)?)\s*(MB|KB|GB|Bytes|B)\b/i);
+              if (sizeMatch) {
+                const num = parseFloat(sizeMatch[1]) || 0;
+                const unit = sizeMatch[2].toUpperCase();
+                apkSize =
+                  unit === 'GB'
+                    ? Math.round(num * 1024 * 1024 * 1024)
+                    : unit === 'MB'
+                    ? Math.round(num * 1024 * 1024)
+                    : unit === 'KB'
+                    ? Math.round(num * 1024)
+                    : Math.round(num);
+              }
+            }
+          }
+
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(
+            JSON.stringify({
+              ok: true,
+              tagName,
+              apkUrl,
+              apkSize,
+              apkMissing: !apkUrl,
+            })
+          );
+        } catch (err: any) {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ error: err?.message || 'Proxy failed' }));
+        }
+      });
+    },
+  };
+}
 
 export default defineConfig(() => {
   return {
     plugins: [
       react(),
       tailwindcss(),
+      githubReleaseProxyPlugin(),
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'app-logo.png'],

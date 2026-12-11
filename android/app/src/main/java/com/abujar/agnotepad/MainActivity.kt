@@ -816,7 +816,7 @@ class MainActivity : Activity() {
             "https://github.com$rawHref"
         }
 
-        val tailWindow = html.substring(match.range.last, minOf(html.length, match.range.last + 2500))
+        val tailWindow = html.substring(match.range.last, minOf(html.length, match.range.last + 8000))
         val sizeRegex = Regex("""([0-9]+(?:\.[0-9]+)?)\s*(MB|KB|GB|Bytes|B)\b""", RegexOption.IGNORE_CASE)
         val sizeMatch = sizeRegex.find(tailWindow)
         val apkSize = if (sizeMatch != null) {

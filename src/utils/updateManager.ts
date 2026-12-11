@@ -264,6 +264,39 @@ export async function checkForGitHubUpdate(forceCheckNewer = false): Promise<Upd
     }
 
     if (listRes.status === 403 || listRes.status === 429) {
+      // Try local dev proxy (bypasses api.github.com IP rate limit in web preview)
+      try {
+        const proxyRes = await fetch(
+          `/api/github-release?repo=${encodeURIComponent(GITHUB_REPO)}`,
+          { cache: 'no-store' }
+        );
+        const contentType = proxyRes.headers.get('content-type') || '';
+        if (proxyRes.ok && contentType.includes('application/json')) {
+          const data = (await proxyRes.json()) as NativeReleaseResult;
+          if (data.ok && data.tagName) {
+            const apkUrl = data.apkMissing ? '' : data.apkUrl || '';
+            const apkSize = data.apkSize || 0;
+            if (apkUrl) {
+              writeCachedRelease({
+                tagName: data.tagName,
+                apkUrl,
+                apkSize,
+                fetchedAt: Date.now(),
+              });
+            }
+            return buildUpdateInfoFromRelease(
+              data.tagName,
+              apkUrl,
+              apkSize,
+              currentVersion,
+              forceCheckNewer
+            );
+          }
+        }
+      } catch {
+        // ignore proxy fallback error
+      }
+
       // Fall back to cached release info if available instead of failing
       if (cached) {
         return buildUpdateInfoFromRelease(
