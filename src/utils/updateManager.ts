@@ -5,6 +5,39 @@ export const CURRENT_APP_VERSION =
   (import.meta.env.VITE_APP_VERSION as string | undefined)?.trim() || '1.2.0';
 export const GITHUB_REPO = 'Abujar287/ag_note';
 
+const RELEASE_CACHE_KEY = 'ag_notepad_cached_release_v1';
+const CACHE_FRESH_MS = 10 * 60 * 1000; // 10 minutes
+
+interface CachedReleaseData {
+  tagName: string;
+  apkUrl: string;
+  apkSize: number;
+  etag?: string;
+  fetchedAt: number;
+}
+
+function readCachedRelease(): CachedReleaseData | null {
+  try {
+    const raw = localStorage.getItem(RELEASE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.tagName === 'string') {
+      return parsed as CachedReleaseData;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+function writeCachedRelease(data: CachedReleaseData) {
+  try {
+    localStorage.setItem(RELEASE_CACHE_KEY, JSON.stringify(data));
+  } catch {
+    // ignore
+  }
+}
+
 export function getInstalledAppVersion(): string {
   try {
     const androidVer = (window as any).Android?.getAppVersion?.();
@@ -50,23 +83,197 @@ export function isNewerVersion(remoteVer: string, currentVer: string): boolean {
   return compareSemver(remoteVer, currentVer) > 0;
 }
 
+function buildUpdateInfoFromRelease(
+  tagName: string,
+  apkUrl: string,
+  apkSize: number,
+  currentVersion: string,
+  forceCheckNewer: boolean
+): UpdateInfo {
+  const remoteVersion = tagName.replace(/^v/, '').trim();
+  const hasNewerVersion = remoteVersion
+    ? isNewerVersion(remoteVersion, currentVersion)
+    : false;
+
+  if ((hasNewerVersion || forceCheckNewer) && !apkUrl) {
+    return {
+      updateAvailable: false,
+      apkMissing: true,
+      currentVersion,
+      newVersion: remoteVersion || currentVersion,
+      apkUrl: '',
+      apkSize: 0,
+    };
+  }
+
+  if ((hasNewerVersion || forceCheckNewer) && apkUrl) {
+    return {
+      updateAvailable: true,
+      currentVersion,
+      newVersion: remoteVersion || currentVersion,
+      apkUrl,
+      apkSize,
+    };
+  }
+
+  return {
+    updateAvailable: false,
+    currentVersion,
+    newVersion: remoteVersion || currentVersion,
+    apkUrl,
+    apkSize,
+  };
+}
+
+interface NativeReleaseResult {
+  ok?: boolean;
+  tagName?: string;
+  apkUrl?: string;
+  apkSize?: number;
+  apkMissing?: boolean;
+  releaseMissing?: boolean;
+  repoUnavailable?: boolean;
+  error?: string;
+}
+
+function checkViaAndroidBridge(): Promise<NativeReleaseResult | null> {
+  const androidBridge = (window as any).Android;
+  if (!androidBridge || typeof androidBridge.checkLatestReleaseAsync !== 'function') {
+    return Promise.resolve(null);
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        delete (window as any).__onGitHubReleaseCheck;
+        resolve(null);
+      }
+    }, 15000);
+
+    (window as any).__onGitHubReleaseCheck = (jsonStr: string) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      delete (window as any).__onGitHubReleaseCheck;
+      try {
+        resolve(JSON.parse(jsonStr) as NativeReleaseResult);
+      } catch {
+        resolve(null);
+      }
+    };
+
+    try {
+      androidBridge.checkLatestReleaseAsync(GITHUB_REPO);
+    } catch {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        delete (window as any).__onGitHubReleaseCheck;
+        resolve(null);
+      }
+    }
+  });
+}
+
 // Check GitHub for latest release with an actual .apk asset attached
 export async function checkForGitHubUpdate(forceCheckNewer = false): Promise<UpdateInfo> {
   const currentVersion = getInstalledAppVersion();
+  const cached = readCachedRelease();
 
+  // 1. Inside Android APK: check github.com/releases/latest directly in native Kotlin
+  //    (completely bypasses api.github.com 60 req/hr IP rate limit!)
+  const nativeRes = await checkViaAndroidBridge();
+  if (nativeRes) {
+    if (nativeRes.repoUnavailable) {
+      return {
+        updateAvailable: false,
+        repoUnavailable: true,
+        currentVersion,
+        newVersion: currentVersion,
+        apkUrl: '',
+        apkSize: 0,
+      };
+    }
+    if (nativeRes.releaseMissing) {
+      return {
+        updateAvailable: false,
+        releaseMissing: true,
+        currentVersion,
+        newVersion: currentVersion,
+        apkUrl: '',
+        apkSize: 0,
+      };
+    }
+    if (nativeRes.ok && nativeRes.tagName) {
+      const apkUrl = nativeRes.apkMissing ? '' : nativeRes.apkUrl || '';
+      const apkSize = nativeRes.apkSize || 0;
+      if (apkUrl) {
+        writeCachedRelease({
+          tagName: nativeRes.tagName,
+          apkUrl,
+          apkSize,
+          fetchedAt: Date.now(),
+        });
+      }
+      return buildUpdateInfoFromRelease(
+        nativeRes.tagName,
+        apkUrl,
+        apkSize,
+        currentVersion,
+        forceCheckNewer
+      );
+    }
+  }
+
+  // 2. Web / PWA (or native fallback): use fresh cache if recently fetched
+  if (!forceCheckNewer && cached && Date.now() - cached.fetchedAt < CACHE_FRESH_MS) {
+    return buildUpdateInfoFromRelease(
+      cached.tagName,
+      cached.apkUrl,
+      cached.apkSize,
+      currentVersion,
+      forceCheckNewer
+    );
+  }
+
+  // 3. Query GitHub API with conditional ETag (304 Not Modified does NOT count against rate limit!)
   try {
-    const headers = {
+    const headers: Record<string, string> = {
       Accept: 'application/vnd.github.v3+json',
     };
+    if (cached?.etag) {
+      headers['If-None-Match'] = cached.etag;
+    }
 
-    // Query releases list with cache-busting so WebView never reads a stale CDN-cached release JSON
-    let releases: any[] = [];
     const listRes = await fetch(
-      `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=10&_t=${Date.now()}`,
-      { cache: 'no-store', headers }
+      `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=5`,
+      { headers }
     );
 
+    if (listRes.status === 304 && cached) {
+      writeCachedRelease({ ...cached, fetchedAt: Date.now() });
+      return buildUpdateInfoFromRelease(
+        cached.tagName,
+        cached.apkUrl,
+        cached.apkSize,
+        currentVersion,
+        forceCheckNewer
+      );
+    }
+
     if (listRes.status === 403 || listRes.status === 429) {
+      // Fall back to cached release info if available instead of failing
+      if (cached) {
+        return buildUpdateInfoFromRelease(
+          cached.tagName,
+          cached.apkUrl,
+          cached.apkSize,
+          currentVersion,
+          forceCheckNewer
+        );
+      }
       return {
         updateAvailable: false,
         rateLimited: true,
@@ -77,57 +284,7 @@ export async function checkForGitHubUpdate(forceCheckNewer = false): Promise<Upd
       };
     }
 
-    if (listRes.ok) {
-      const parsed = await listRes.json();
-      if (Array.isArray(parsed)) {
-        releases = parsed.filter((r) => !r.draft);
-      }
-    }
-
-    if (releases.length === 0) {
-      const latestRes = await fetch(
-        `https://api.github.com/repos/${GITHUB_REPO}/releases/latest?_t=${Date.now()}`,
-        { cache: 'no-store', headers }
-      );
-      if (latestRes.status === 403 || latestRes.status === 429) {
-        return {
-          updateAvailable: false,
-          rateLimited: true,
-          currentVersion,
-          newVersion: currentVersion,
-          apkUrl: '',
-          apkSize: 0,
-        };
-      }
-      if (latestRes.status === 404 || listRes.status === 404) {
-        let repoUnavailable = false;
-        try {
-          const repoRes = await fetch(`https://api.github.com/repos/${GITHUB_REPO}`, {
-            cache: 'no-store',
-            headers,
-          });
-          if (repoRes.status === 404) {
-            repoUnavailable = true;
-          }
-        } catch {
-          // ignore
-        }
-        return {
-          updateAvailable: false,
-          releaseMissing: !repoUnavailable,
-          repoUnavailable,
-          currentVersion,
-          newVersion: currentVersion,
-          apkUrl: '',
-          apkSize: 0,
-        };
-      }
-      if (latestRes.ok) {
-        releases = [await latestRes.json()];
-      }
-    }
-
-    if (releases.length === 0) {
+    if (listRes.status === 404) {
       return {
         updateAvailable: false,
         releaseMissing: true,
@@ -138,64 +295,74 @@ export async function checkForGitHubUpdate(forceCheckNewer = false): Promise<Upd
       };
     }
 
-    // Prefer the highest semantic version release (falling back to newest published)
-    releases.sort((a, b) => {
-      const verA = String(a.tag_name || '').replace(/^v/, '').trim();
-      const verB = String(b.tag_name || '').replace(/^v/, '').trim();
-      const cmp = compareSemver(verB, verA);
-      if (cmp !== 0) return cmp;
-      return new Date(b.published_at || b.created_at || 0).getTime() -
-        new Date(a.published_at || a.created_at || 0).getTime();
-    });
+    if (listRes.ok) {
+      const etag = listRes.headers.get('ETag') || undefined;
+      const parsed = await listRes.json();
+      const releases: any[] = Array.isArray(parsed) ? parsed.filter((r) => !r.draft) : [];
 
-    const bestWithApk = releases.find((r) =>
-      r.assets?.some(
+      if (releases.length === 0) {
+        return {
+          updateAvailable: false,
+          releaseMissing: true,
+          currentVersion,
+          newVersion: currentVersion,
+          apkUrl: '',
+          apkSize: 0,
+        };
+      }
+
+      releases.sort((a, b) => {
+        const verA = String(a.tag_name || '').replace(/^v/, '').trim();
+        const verB = String(b.tag_name || '').replace(/^v/, '').trim();
+        const cmp = compareSemver(verB, verA);
+        if (cmp !== 0) return cmp;
+        return new Date(b.published_at || b.created_at || 0).getTime() -
+          new Date(a.published_at || a.created_at || 0).getTime();
+      });
+
+      const bestWithApk = releases.find((r) =>
+        r.assets?.some(
+          (a: any) => a.name && a.name.toLowerCase().endsWith('.apk') && a.browser_download_url
+        )
+      );
+      const data = bestWithApk || releases[0];
+      const tagName = String(data.tag_name || '');
+      const apkAsset = data.assets?.find(
         (a: any) => a.name && a.name.toLowerCase().endsWith('.apk') && a.browser_download_url
-      )
-    );
-    const data = bestWithApk || releases[0];
+      );
 
-    const tagName = data.tag_name || '';
-    const remoteVersion = tagName.replace(/^v/, '').trim();
+      const apkUrl = apkAsset?.browser_download_url || '';
+      const apkSize = apkAsset?.size || 0;
 
-    const apkAsset = data.assets?.find(
-      (a: any) => a.name && a.name.toLowerCase().endsWith('.apk') && a.browser_download_url
-    );
+      if (tagName) {
+        writeCachedRelease({
+          tagName,
+          apkUrl,
+          apkSize,
+          etag,
+          fetchedAt: Date.now(),
+        });
+      }
 
-    const hasNewerVersion = remoteVersion
-      ? isNewerVersion(remoteVersion, currentVersion)
-      : false;
-
-    if ((hasNewerVersion || forceCheckNewer) && !apkAsset) {
-      return {
-        updateAvailable: false,
-        apkMissing: true,
+      return buildUpdateInfoFromRelease(
+        tagName,
+        apkUrl,
+        apkSize,
         currentVersion,
-        newVersion: remoteVersion || currentVersion,
-        apkUrl: '',
-        apkSize: 0,
-      };
+        forceCheckNewer
+      );
     }
-
-    if ((hasNewerVersion || forceCheckNewer) && apkAsset) {
-      return {
-        updateAvailable: true,
-        currentVersion,
-        newVersion: remoteVersion || currentVersion,
-        apkUrl: apkAsset.browser_download_url,
-        apkSize: apkAsset.size || 0,
-      };
-    }
-
-    return {
-      updateAvailable: false,
-      currentVersion,
-      newVersion: remoteVersion || currentVersion,
-      apkUrl: apkAsset?.browser_download_url || '',
-      apkSize: apkAsset?.size || 0,
-    };
   } catch (err) {
     console.warn('[UpdateManager] Could not reach GitHub releases:', err);
+    if (cached) {
+      return buildUpdateInfoFromRelease(
+        cached.tagName,
+        cached.apkUrl,
+        cached.apkSize,
+        currentVersion,
+        forceCheckNewer
+      );
+    }
   }
 
   return {

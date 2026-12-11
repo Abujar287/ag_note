@@ -776,10 +776,159 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun httpGetString(urlStr: String, followRedirects: Boolean): Triple<Int, String?, String> {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = followRedirects
+            connectTimeout = 10000
+            readTimeout = 10000
+            requestMethod = "GET"
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) Notedpad/${BuildConfig.VERSION_NAME}")
+            setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+        }
+        return try {
+            val code = conn.responseCode
+            val location = conn.getHeaderField("Location")
+            val stream = if (code in 200..399) conn.inputStream else conn.errorStream
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            Triple(code, location, body)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun parseApproxBytes(sizeNumStr: String, unitStr: String): Long {
+        val value = sizeNumStr.toDoubleOrNull() ?: return 0L
+        return when (unitStr.uppercase()) {
+            "GB" -> (value * 1024.0 * 1024.0 * 1024.0).toLong()
+            "MB" -> (value * 1024.0 * 1024.0).toLong()
+            "KB" -> (value * 1024.0).toLong()
+            else -> value.toLong()
+        }
+    }
+
+    private fun findApkAssetInExpandedHtml(html: String): Pair<String, Long>? {
+        val linkRegex = Regex("""href=["']([^"']*\.apk)["']""", RegexOption.IGNORE_CASE)
+        val match = linkRegex.find(html) ?: return null
+        val rawHref = match.groupValues[1]
+        val apkUrl = if (rawHref.startsWith("http", ignoreCase = true)) {
+            rawHref
+        } else {
+            "https://github.com$rawHref"
+        }
+
+        val tailWindow = html.substring(match.range.last, minOf(html.length, match.range.last + 2500))
+        val sizeRegex = Regex("""([0-9]+(?:\.[0-9]+)?)\s*(MB|KB|GB|Bytes|B)\b""", RegexOption.IGNORE_CASE)
+        val sizeMatch = sizeRegex.find(tailWindow)
+        val apkSize = if (sizeMatch != null) {
+            parseApproxBytes(sizeMatch.groupValues[1], sizeMatch.groupValues[2])
+        } else {
+            0L
+        }
+        return Pair(apkUrl, apkSize)
+    }
+
+    private fun resolveGitHubReleaseViaWeb(repo: String): JSONObject {
+        val result = JSONObject()
+        if (!Regex("""^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$""").matches(repo)) {
+            result.put("error", "Invalid repository")
+            return result
+        }
+
+        val candidateTags = mutableListOf<String>()
+
+        try {
+            val (latestCode, location, _) = httpGetString("https://github.com/$repo/releases/latest", false)
+            if (latestCode in 300..399 && !location.isNullOrBlank() && location.contains("/releases/tag/")) {
+                val tag = location.substringAfter("/releases/tag/")
+                    .substringBefore("?")
+                    .substringBefore("#")
+                    .trim()
+                if (tag.isNotBlank()) candidateTags.add(tag)
+            } else if (latestCode == 404) {
+                val (repoCode, _, _) = httpGetString("https://github.com/$repo", true)
+                if (repoCode == 404) {
+                    result.put("repoUnavailable", true)
+                } else {
+                    result.put("releaseMissing", true)
+                }
+                return result
+            }
+        } catch (e: Exception) {
+            result.put("error", e.message ?: "Network error")
+            return result
+        }
+
+        if (candidateTags.isEmpty()) {
+            try {
+                val (atomCode, _, atomBody) = httpGetString("https://github.com/$repo/releases.atom", true)
+                if (atomCode in 200..299 && atomBody.isNotBlank()) {
+                    val tagRegex = Regex("""/releases/tag/([^"'<\s]+)""")
+                    tagRegex.findAll(atomBody).take(5).forEach { m ->
+                        val t = m.groupValues[1].trim()
+                        if (t.isNotBlank() && !candidateTags.contains(t)) {
+                            candidateTags.add(t)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        if (candidateTags.isEmpty()) {
+            result.put("releaseMissing", true)
+            return result
+        }
+
+        for (tag in candidateTags) {
+            try {
+                val (assetsCode, _, assetsHtml) = httpGetString(
+                    "https://github.com/$repo/releases/expanded_assets/$tag",
+                    true
+                )
+                if (assetsCode in 200..299 && assetsHtml.isNotBlank()) {
+                    val found = findApkAssetInExpandedHtml(assetsHtml)
+                    if (found != null) {
+                        result.put("ok", true)
+                        result.put("tagName", tag)
+                        result.put("apkUrl", found.first)
+                        result.put("apkSize", found.second)
+                        return result
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        result.put("ok", true)
+        result.put("tagName", candidateTags.first())
+        result.put("apkMissing", true)
+        return result
+    }
+
     inner class AndroidBridge {
         @JavascriptInterface
         fun getAppVersion(): String {
             return BuildConfig.VERSION_NAME
+        }
+
+        @JavascriptInterface
+        fun checkLatestReleaseAsync(repo: String) {
+            executor.execute {
+                val jsonStr = try {
+                    resolveGitHubReleaseViaWeb(repo).toString()
+                } catch (e: Exception) {
+                    JSONObject().apply {
+                        put("error", e.message ?: "Release check failed")
+                    }.toString()
+                }
+                val quoted = JSONObject.quote(jsonStr)
+                webView.post {
+                    webView.evaluateJavascript(
+                        "window.__onGitHubReleaseCheck && window.__onGitHubReleaseCheck($quoted);",
+                        null
+                    )
+                }
+            }
         }
 
         @JavascriptInterface
