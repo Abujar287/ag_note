@@ -14,6 +14,7 @@ export type ColorThemeId =
   | 'orchid-magenta'
   | 'rose-pink'
   | 'cool-mist'
+  | 'light-yellow'
   | 'coral-dark-split'
   | 'peach-dark-split'
   | 'amber-dark-split'
@@ -346,6 +347,25 @@ export const CLASSIC_THEMES: ClassicThemeDefinition[] = [
     },
   },
   {
+    id: 'light-yellow',
+    label: 'Light Yellow',
+    type: 'solid',
+    swatch: '#FDE68A',
+    topColor: '#FDE68A',
+    isDark: false,
+    pairedThemeId: 'amber-dark-split',
+    tokens: {
+      bgMain: '#FDE68A',
+      bgCard: '#FFFBEB',
+      bgElevated: '#F8D568',
+      textPrimary: '#181203',
+      textMuted: '#47390D',
+      accent: '#854D0E',
+      accentContrast: '#FFFFFF',
+      border: '#D4AE45',
+    },
+  },
+  {
     id: 'coral-dark-split',
     label: 'Coral Dark Split',
     type: 'split',
@@ -673,7 +693,7 @@ export const CLASSIC_THEMES: ClassicThemeDefinition[] = [
   },
 ];
 
-export const DEFAULT_LIGHT_THEME_ID: ColorThemeId = 'cool-mist';
+export const DEFAULT_LIGHT_THEME_ID: ColorThemeId = 'light-yellow';
 export const DEFAULT_DARK_THEME_ID: ColorThemeId = 'emerald-dark-split';
 
 export const findClassicTheme = (id: string | null | undefined): ClassicThemeDefinition | undefined =>

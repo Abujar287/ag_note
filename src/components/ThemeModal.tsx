@@ -112,7 +112,7 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({
             >
               {CLASSIC_THEMES.map((theme) => {
                 const active = colorTheme === theme.id;
-                const isLightNeutral = theme.id === 'cool-mist';
+                const isLightNeutral = theme.id === 'cool-mist' || theme.id === 'light-yellow';
 
                 return (
                   <button

@@ -330,29 +330,41 @@ export default function App() {
 
   const [colorTheme, setColorTheme] = useState<ColorThemeId>(() => {
     try {
+      const userPicked = localStorage.getItem('notepad_user_picked_theme') === '1';
       const savedTheme = localStorage.getItem('notepad_color_theme');
       const savedMode = localStorage.getItem('notepad_theme');
       const fallbackDark = savedMode === 'dark';
+      if (!userPicked && !fallbackDark) {
+        return 'light-yellow';
+      }
       return resolveThemeId(savedTheme, fallbackDark);
     } catch {
-      return 'cool-mist';
+      return 'light-yellow';
     }
   });
 
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
     try {
+      const userPicked = localStorage.getItem('notepad_user_picked_theme') === '1';
       const savedTheme = localStorage.getItem('notepad_color_theme');
       const savedMode = localStorage.getItem('notepad_theme');
-      const resolvedId = resolveThemeId(savedTheme, savedMode === 'dark');
+      const fallbackDark = savedMode === 'dark';
+      if (!userPicked && !fallbackDark) {
+        return false;
+      }
+      const resolvedId = resolveThemeId(savedTheme, fallbackDark);
       const themeMeta = findClassicTheme(resolvedId);
       if (themeMeta) return themeMeta.isDark;
-      return savedMode === 'dark';
+      return fallbackDark;
     } catch {
       return false;
     }
   });
 
   const handleSelectColorTheme = (themeId: ColorThemeId) => {
+    try {
+      localStorage.setItem('notepad_user_picked_theme', '1');
+    } catch { /* ignore */ }
     setColorTheme(themeId);
     applyThemeTokens(themeId);
     const meta = findClassicTheme(themeId);
@@ -362,6 +374,9 @@ export default function App() {
   };
 
   const handleSetDarkMode = (dark: boolean) => {
+    try {
+      localStorage.setItem('notepad_user_picked_theme', '1');
+    } catch { /* ignore */ }
     setIsDarkMode(dark);
     const currentMeta = findClassicTheme(colorTheme);
     if (currentMeta && currentMeta.isDark !== dark) {
@@ -1017,7 +1032,7 @@ export default function App() {
             <div className="space-y-3.5">
 
               {/* 2-Row Search & Expandable Filter Controls */}
-              <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-2xl p-2.5 space-y-2.5 shadow-xs">
+              <div className="bg-[var(--bg-elevated)]/30 border border-[var(--border)] rounded-2xl p-2.5 space-y-2.5">
                 {/* Row 1 (Single Horizontal Row): Search input, Color filter icon, Category filter icon, Other filter icon */}
                 <div className="flex flex-row items-center gap-1.5 sm:gap-2">
                   {/* 1. Search input */}

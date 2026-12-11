@@ -70,7 +70,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const activeThemeMeta = APP_THEMES.find((t) => t.id === colorTheme) || APP_THEMES[0];
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-[var(--bg-card)]/95 backdrop-blur-md border-b border-[var(--border)] shadow-xs">
+    <header className="sticky top-0 z-40 w-full bg-[var(--bg-main)]/95 backdrop-blur-md border-b border-[var(--border)] shadow-xs">
       <div className="max-w-7xl mx-auto px-3 sm:px-4">
         <div className="h-14 sm:h-15 flex items-center justify-between gap-3">
           {/* Left: 1. 3-dot menu, 2. App logo, 3. App name */}

@@ -3,8 +3,19 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
-  /* Default Fallback: Cool Mist (neutral light) */
+  /* Default Fallback: Light Yellow */
   :root,
+  [data-theme="light-yellow"] {
+    --bg-main: #FDE68A;
+    --bg-card: #FFFBEB;
+    --bg-elevated: #F8D568;
+    --text-primary: #181203;
+    --text-muted: #47390D;
+    --accent-gold: #854D0E;
+    --accent-contrast: #FFFFFF;
+    --border: #D4AE45;
+  }
+
   [data-theme="cool-mist"] {
     --bg-main: #E2E6EC;
     --bg-card: #F8FAFC;
