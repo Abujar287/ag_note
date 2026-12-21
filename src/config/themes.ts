@@ -66,7 +66,7 @@ export const CLASSIC_THEMES: ClassicThemeDefinition[] = [
     isDark: false,
     pairedThemeId: 'coral-dark-split',
     tokens: {
-      bgMain: '#FCD8D2',
+      bgMain: '#FFFFFF',
       bgCard: '#FFF6F5',
       bgElevated: '#F9E4E0',
       textPrimary: '#24110E',
@@ -85,7 +85,7 @@ export const CLASSIC_THEMES: ClassicThemeDefinition[] = [
     isDark: false,
     pairedThemeId: 'peach-dark-split',
     tokens: {
-      bgMain: '#FFE2CC',
+      bgMain: '#FFFFFF',
       bgCard: '#FFF8F2',
       bgElevated: '#FCEAD9',
       textPrimary: '#26160A',
@@ -104,7 +104,7 @@ export const CLASSIC_THEMES: ClassicThemeDefinition[] = [
     isDark: false,
     pairedThemeId: 'amber-dark-split',
     tokens: {
-      bgMain: '#FFEDB3',
+      bgMain: '#FFFFFF',
       bgCard: '#FFFDF4',
       bgElevated: '#FDF2CC',
       textPrimary: '#241C07',
@@ -123,7 +123,7 @@ export const CLASSIC_THEMES: ClassicThemeDefinition[] = [
     isDark: false,
     pairedThemeId: 'cocoa-dark-split',
     tokens: {
-      bgMain: '#E5CFC6',
+      bgMain: '#FFFFFF',
       bgCard: '#FBF7F5',
       bgElevated: '#F0DFD8',
       textPrimary: '#21130E',
@@ -142,7 +142,7 @@ export const CLASSIC_THEMES: ClassicThemeDefinition[] = [
     isDark: false,
     pairedThemeId: 'lime-dark-split',
     tokens: {
-      bgMain: '#ECF3AD',
+      bgMain: '#FFFFFF',
       bgCard: '#FCFDF2',
       bgElevated: '#F2F7C8',
       textPrimary: '#1D2106',
@@ -161,7 +161,7 @@ export const CLASSIC_THEMES: ClassicThemeDefinition[] = [
     isDark: false,
     pairedThemeId: 'fresh-lime-dark-split',
     tokens: {
-      bgMain: '#DAF7BE',
+      bgMain: '#FFFFFF',
       bgCard: '#F8FEF2',
       bgElevated: '#E7FAD4',
       textPrimary: '#132208',
@@ -182,7 +182,7 @@ export const CLASSIC_THEMES: ClassicThemeDefinition[] = [
     isDark: false,
     pairedThemeId: 'leaf-green-dark-split',
     tokens: {
-      bgMain: '#C2F0CE',
+      bgMain: '#FFFFFF',
       bgCard: '#F4FDF6',
       bgElevated: '#D8F7E0',
       textPrimary: '#0C2312',
@@ -201,7 +201,7 @@ export const CLASSIC_THEMES: ClassicThemeDefinition[] = [
     isDark: false,
     pairedThemeId: 'emerald-dark-split',
     tokens: {
-      bgMain: '#BAECE0',
+      bgMain: '#FFFFFF',
       bgCard: '#F2FCF9',
       bgElevated: '#D2F5EB',
       textPrimary: '#0A241C',
@@ -220,7 +220,7 @@ export const CLASSIC_THEMES: ClassicThemeDefinition[] = [
     isDark: false,
     pairedThemeId: 'sky-cyan-dark-split',
     tokens: {
-      bgMain: '#C5E9FD',
+      bgMain: '#FFFFFF',
       bgCard: '#F4FBFF',
       bgElevated: '#DAF1FE',
       textPrimary: '#0B1E2B',
@@ -239,7 +239,7 @@ export const CLASSIC_THEMES: ClassicThemeDefinition[] = [
     isDark: false,
     pairedThemeId: 'cerulean-dark-split',
     tokens: {
-      bgMain: '#C9DEF8',
+      bgMain: '#FFFFFF',
       bgCard: '#F5F9FE',
       bgElevated: '#DCEBFA',
       textPrimary: '#0E1C30',
@@ -258,7 +258,7 @@ export const CLASSIC_THEMES: ClassicThemeDefinition[] = [
     isDark: false,
     pairedThemeId: 'royal-indigo-dark-split',
     tokens: {
-      bgMain: '#CAD4FD',
+      bgMain: '#FFFFFF',
       bgCard: '#F5F7FF',
       bgElevated: '#DDE4FE',
       textPrimary: '#101633',
@@ -277,7 +277,7 @@ export const CLASSIC_THEMES: ClassicThemeDefinition[] = [
     isDark: false,
     pairedThemeId: 'violet-dark-split',
     tokens: {
-      bgMain: '#E2D4FC',
+      bgMain: '#FFFFFF',
       bgCard: '#F9F6FF',
       bgElevated: '#EDE4FE',
       textPrimary: '#1B1133',
@@ -298,7 +298,7 @@ export const CLASSIC_THEMES: ClassicThemeDefinition[] = [
     isDark: false,
     pairedThemeId: 'orchid-dark-split',
     tokens: {
-      bgMain: '#F5CEF9',
+      bgMain: '#FFFFFF',
       bgCard: '#FEF6FF',
       bgElevated: '#F9E0FC',
       textPrimary: '#28102C',
@@ -317,7 +317,7 @@ export const CLASSIC_THEMES: ClassicThemeDefinition[] = [
     isDark: false,
     pairedThemeId: 'rose-pink-dark-split',
     tokens: {
-      bgMain: '#FFC9DF',
+      bgMain: '#FFFFFF',
       bgCard: '#FFF5F9',
       bgElevated: '#FFE0ED',
       textPrimary: '#2B0F1B',
@@ -336,33 +336,33 @@ export const CLASSIC_THEMES: ClassicThemeDefinition[] = [
     isDark: false,
     pairedThemeId: 'cerulean-dark-split',
     tokens: {
-      bgMain: '#E2E6EC',
-      bgCard: '#F8FAFC',
-      bgElevated: '#D4DAE3',
-      textPrimary: '#1A202C',
-      textMuted: '#526075',
-      accent: '#3B495E',
+      bgMain: '#FFFFFF',
+      bgCard: '#FFFFFF',
+      bgElevated: '#F1F5F9',
+      textPrimary: '#0F172A',
+      textMuted: '#64748B',
+      accent: '#1E293B',
       accentContrast: '#FFFFFF',
-      border: '#BFC8D6',
+      border: '#E2E8F0',
     },
   },
   {
     id: 'light-yellow',
-    label: 'Light Yellow',
+    label: 'Pure White',
     type: 'solid',
-    swatch: '#FDE68A',
-    topColor: '#FDE68A',
+    swatch: '#FFFFFF',
+    topColor: '#FFFFFF',
     isDark: false,
-    pairedThemeId: 'amber-dark-split',
+    pairedThemeId: 'cerulean-dark-split',
     tokens: {
-      bgMain: '#FDE68A',
-      bgCard: '#FFFBEB',
-      bgElevated: '#F8D568',
-      textPrimary: '#181203',
-      textMuted: '#47390D',
-      accent: '#854D0E',
+      bgMain: '#FFFFFF',
+      bgCard: '#FFFFFF',
+      bgElevated: '#F1F5F9',
+      textPrimary: '#0F172A',
+      textMuted: '#64748B',
+      accent: '#1E293B',
       accentContrast: '#FFFFFF',
-      border: '#D4AE45',
+      border: '#E2E8F0',
     },
   },
   {
@@ -693,7 +693,7 @@ export const CLASSIC_THEMES: ClassicThemeDefinition[] = [
   },
 ];
 
-export const DEFAULT_LIGHT_THEME_ID: ColorThemeId = 'light-yellow';
+export const DEFAULT_LIGHT_THEME_ID: ColorThemeId = 'cool-mist';
 export const DEFAULT_DARK_THEME_ID: ColorThemeId = 'emerald-dark-split';
 
 export const findClassicTheme = (id: string | null | undefined): ClassicThemeDefinition | undefined =>
@@ -724,6 +724,9 @@ export const applyThemeTokens = (themeId: ColorThemeId) => {
 };
 
 export const resolveThemeId = (saved: string | null | undefined, fallbackDark = false): ColorThemeId => {
+  if (saved === 'light-yellow') {
+    return fallbackDark ? DEFAULT_DARK_THEME_ID : 'cool-mist';
+  }
   const exact = findClassicTheme(saved);
   if (exact) return exact.id;
 

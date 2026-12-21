@@ -335,11 +335,11 @@ export default function App() {
       const savedMode = localStorage.getItem('notepad_theme');
       const fallbackDark = savedMode === 'dark';
       if (!userPicked && !fallbackDark) {
-        return 'light-yellow';
+        return 'cool-mist';
       }
       return resolveThemeId(savedTheme, fallbackDark);
     } catch {
-      return 'light-yellow';
+      return 'cool-mist';
     }
   });
 

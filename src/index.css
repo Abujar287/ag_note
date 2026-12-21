@@ -3,28 +3,18 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
-  /* Default Fallback: Light Yellow */
+  /* Default Fallback: Clean White */
   :root,
-  [data-theme="light-yellow"] {
-    --bg-main: #FDE68A;
-    --bg-card: #FFFBEB;
-    --bg-elevated: #F8D568;
-    --text-primary: #181203;
-    --text-muted: #47390D;
-    --accent-gold: #854D0E;
-    --accent-contrast: #FFFFFF;
-    --border: #D4AE45;
-  }
-
+  [data-theme="light-yellow"],
   [data-theme="cool-mist"] {
-    --bg-main: #E2E6EC;
-    --bg-card: #F8FAFC;
-    --bg-elevated: #D4DAE3;
-    --text-primary: #1A202C;
-    --text-muted: #526075;
-    --accent-gold: #3B495E;
+    --bg-main: #FFFFFF;
+    --bg-card: #FFFFFF;
+    --bg-elevated: #F1F5F9;
+    --text-primary: #0F172A;
+    --text-muted: #64748B;
+    --accent-gold: #1E293B;
     --accent-contrast: #FFFFFF;
-    --border: #BFC8D6;
+    --border: #E2E8F0;
   }
 
   .dark:not([data-theme]) {
@@ -40,7 +30,7 @@
 
   /* 1. Coral Red (#F6644F) */
   [data-theme="coral-red"] {
-    --bg-main: #FCD8D2;
+    --bg-main: #FFFFFF;
     --bg-card: #FFF6F5;
     --bg-elevated: #F9E4E0;
     --text-primary: #24110E;
@@ -52,7 +42,7 @@
 
   /* 2. Warm Peach (#FF9955) */
   [data-theme="warm-peach"] {
-    --bg-main: #FFE2CC;
+    --bg-main: #FFFFFF;
     --bg-card: #FFF8F2;
     --bg-elevated: #FCEAD9;
     --text-primary: #26160A;
@@ -64,7 +54,7 @@
 
   /* 3. Sunny Amber (#FFC72C) */
   [data-theme="sunny-amber"] {
-    --bg-main: #FFEDB3;
+    --bg-main: #FFFFFF;
     --bg-card: #FFFDF4;
     --bg-elevated: #FDF2CC;
     --text-primary: #241C07;
@@ -76,7 +66,7 @@
 
   /* 4. Cocoa Brown (#8C4E37) */
   [data-theme="cocoa-brown"] {
-    --bg-main: #E5CFC6;
+    --bg-main: #FFFFFF;
     --bg-card: #FBF7F5;
     --bg-elevated: #F0DFD8;
     --text-primary: #21130E;
@@ -88,7 +78,7 @@
 
   /* 5. Chartreuse Lime (#C4D600) */
   [data-theme="chartreuse-lime"] {
-    --bg-main: #ECF3AD;
+    --bg-main: #FFFFFF;
     --bg-card: #FCFDF2;
     --bg-elevated: #F2F7C8;
     --text-primary: #1D2106;
@@ -100,7 +90,7 @@
 
   /* 6. Fresh Lime (#8CE043) */
   [data-theme="fresh-lime"] {
-    --bg-main: #DAF7BE;
+    --bg-main: #FFFFFF;
     --bg-card: #F8FEF2;
     --bg-elevated: #E7FAD4;
     --text-primary: #132208;
@@ -112,7 +102,7 @@
 
   /* 7. Leaf Green (#32C759) */
   [data-theme="leaf-green"] {
-    --bg-main: #C2F0CE;
+    --bg-main: #FFFFFF;
     --bg-card: #F4FDF6;
     --bg-elevated: #D8F7E0;
     --text-primary: #0C2312;
@@ -124,7 +114,7 @@
 
   /* 8. Emerald Teal (#10B981) */
   [data-theme="emerald-teal"] {
-    --bg-main: #BAECE0;
+    --bg-main: #FFFFFF;
     --bg-card: #F2FCF9;
     --bg-elevated: #D2F5EB;
     --text-primary: #0A241C;
@@ -136,7 +126,7 @@
 
   /* 9. Sky Cyan (#47B8F5) */
   [data-theme="sky-cyan"] {
-    --bg-main: #C5E9FD;
+    --bg-main: #FFFFFF;
     --bg-card: #F4FBFF;
     --bg-elevated: #DAF1FE;
     --text-primary: #0B1E2B;
@@ -148,7 +138,7 @@
 
   /* 10. Cerulean Blue (#4A89DC) */
   [data-theme="cerulean-blue"] {
-    --bg-main: #C9DEF8;
+    --bg-main: #FFFFFF;
     --bg-card: #F5F9FE;
     --bg-elevated: #DCEBFA;
     --text-primary: #0E1C30;
@@ -160,7 +150,7 @@
 
   /* 11. Royal Indigo (#4B6EF5) */
   [data-theme="royal-indigo"] {
-    --bg-main: #CAD4FD;
+    --bg-main: #FFFFFF;
     --bg-card: #F5F7FF;
     --bg-elevated: #DDE4FE;
     --text-primary: #101633;
@@ -172,7 +162,7 @@
 
   /* 12. Soft Violet (#9B6EF3) */
   [data-theme="soft-violet"] {
-    --bg-main: #E2D4FC;
+    --bg-main: #FFFFFF;
     --bg-card: #F9F6FF;
     --bg-elevated: #EDE4FE;
     --text-primary: #1B1133;
@@ -184,7 +174,7 @@
 
   /* 13. Orchid Magenta (#DA62E8) */
   [data-theme="orchid-magenta"] {
-    --bg-main: #F5CEF9;
+    --bg-main: #FFFFFF;
     --bg-card: #FEF6FF;
     --bg-elevated: #F9E0FC;
     --text-primary: #28102C;
@@ -196,7 +186,7 @@
 
   /* 14. Rose Pink (#FF4D94) */
   [data-theme="rose-pink"] {
-    --bg-main: #FFC9DF;
+    --bg-main: #FFFFFF;
     --bg-card: #FFF5F9;
     --bg-elevated: #FFE0ED;
     --text-primary: #2B0F1B;
